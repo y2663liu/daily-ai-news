@@ -5,7 +5,7 @@ import os
 
 from news_utils import (
     Article, ReportError, collect, google_news_url, index_report, integer, log,
-    options, report_title, run_job, save_report, should_upload, windows,
+    options, report_language, report_title, run_job, save_report, should_upload, windows,
 )
 from report_writer import request_report
 
@@ -19,8 +19,6 @@ DEFAULT_QUERIES = [
     'AI agent enterprise OR AI copilot enterprise',
     'robotics AI OR physical AI OR humanoid AI',
 ]
-
-SECTIONS = ["一句话总览", "今日核心新闻", "今日趋势信号", "值得继续追踪", "明日观察清单"]
 
 
 def score(a: Article, now: dt.datetime) -> float:
@@ -48,9 +46,39 @@ def score(a: Article, now: dt.datetime) -> float:
     return s + max(0, 12 - age / 2)
 
 
-def build_report(articles, title, hours):
+def build_report(articles, title, hours, *, language="zh"):
     count = min(5, len(articles))
-    instructions = f"""
+    if language == "en":
+        instructions = f"""
+Select {count} distinct AI business, product, company or industry stories from the last {hours} hours.
+Focus on concrete developments and separate reported facts from possible consequences.
+Mark stories older than 24 hours as background. Use exactly these Markdown sections in this order.
+
+## Overview
+Summarize the most important change in one sentence.
+
+## Top stories
+Repeat the following template for each story. Use consecutive numbers for the headlines, starting at 1.
+For Source ID, replace N with the selected candidate's integer id from the JSON.
+### 1. English headline
+- Source ID: N
+- Summary:
+- Importance: Give a score from 1 to 10 and a reason.
+- Who is affected:
+- Industry impact:
+- Opportunities:
+- Risks and uncertainties:
+- Keywords:
+
+## Trends
+Explain which developments support each trend.
+## Open questions
+Identify what remains unconfirmed.
+## Tomorrow's watchlist
+List concrete developments to monitor.
+"""
+    else:
+        instructions = f"""
 从最近 {hours} 小时的候选新闻中，选择 {count} 条不同的 AI 商业、产品、公司或产业新闻。
 优先考虑有实质进展的新闻，区分已经发生的事实与潜在影响。超过 24 小时的报道标注为补充。
 严格使用以下 Markdown 二级标题和顺序，不添加其他章节。
@@ -77,12 +105,14 @@ def build_report(articles, title, hours):
 ## 明日观察清单
 列出可验证的后续动作。
 """
-    return request_report(articles, title, instructions, SECTIONS, count, count)
+    sections = [line[3:] for line in instructions.splitlines() if line.startswith("## ")]
+    return request_report(articles, title, instructions, sections, count, count, language=language)
 
 
 def job():
     args = options("每日 AI 要闻")
-    title = report_title("每日AI要闻")
+    language = report_language()
+    title = report_title("每日AI要闻", "Daily AI News", language=language)
     extra = [q.strip() for q in os.getenv("EXTRA_QUERIES", "").split(",") if q.strip()]
     urls = [google_news_url(q) for q in DEFAULT_QUERIES + extra]
     limit = integer("MAX_ARTICLES_TO_ANALYZE", 25, 100)
@@ -91,13 +121,16 @@ def job():
     body = None
     if not args.preview and os.getenv("OPENAI_API_KEY", "").strip():
         try:
-            body = build_report(articles, title, hours)
+            body = build_report(articles, title, hours, language=language)
         except ReportError as exc:
             log.warning("%s 改为生成新闻索引。", exc)
     if not body:
         # A preview or a failed model call must not overwrite a full digest.
-        title += "_预览" if args.preview else "_索引"
-        body = index_report(title, articles[:5])
+        if language == "en":
+            title += "_preview" if args.preview else "_index"
+        else:
+            title += "_预览" if args.preview else "_索引"
+        body = index_report(title, articles[:5], language=language)
     save_report(title, body, upload=should_upload(args), folder="AI Daily News")
 
 
