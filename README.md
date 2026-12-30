@@ -1,5 +1,7 @@
 # Daily AI News · 每日 AI 要闻
 
+**简体中文** · [English](README.en.md)
+
 从 Google News RSS 筛选模型发布、芯片、融资、监管和企业应用等新闻。每天最多读 5 条，点开来源就能核对原文。没有 OpenAI 密钥也可以生成新闻索引。
 
 [快速开始](#快速开始) · [设置日报](#设置日报) · [Google Docs 同步](docs/google-drive.md) · [定时运行](#定时运行) · [常见问题](#常见问题)
